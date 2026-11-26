@@ -1,0 +1,153 @@
+\documentclass[11pt]{article}
+\usepackage{report}
+
+\begin{document}
+\reporttitle{Solving PDEs with Physics-Informed Neural Networks}
+{The Allen--Cahn and Nonlinear Schr\"odinger Equations}
+{Talha Sajjad \quad Nimra Akhtar Randhawa \quad Okasha Ahmed}
+{Supervisor: Dr.\ Asif Farooq, School of Natural Sciences, NUST}
+{2026}
+
+\begin{abstract}
+\noindent This report studies how physics-informed neural networks (PINNs) solve two well-known partial
+differential equations: the Allen--Cahn equation and the nonlinear Schr\"odinger equation. Both are
+solved with the DeepXDE library, following its reference examples. We describe the physics behind each
+equation, the two PINN techniques the examples illustrate (splitting a complex PDE into a real system,
+and enforcing initial and boundary conditions exactly through an output transform), and the results of
+our training runs.
+\end{abstract}
+
+\section{Theory}
+
+\subsection{The Allen--Cahn equation}
+The Allen--Cahn equation is a reaction--diffusion equation that describes how a system separates into two
+phases, such as oil and water:
+\begin{equation}
+  \frac{\partial u}{\partial t} = d\,\frac{\partial^2 u}{\partial x^2} + 5\left(u - u^3\right),
+  \qquad x \in [-1,1],\quad t \in [0,1],\quad d = 0.001,
+  \label{eq:ac}
+\end{equation}
+subject to the initial and boundary conditions
+\begin{equation}
+  u(x,0) = x^2\cos(\pi x), \qquad u(-1,t) = u(1,t) = -1 .
+\end{equation}
+The cubic reaction term drives $u$ towards the two stable states $u=\pm1$, while the small diffusion
+coefficient $d$ makes the interface between them very thin and hard to resolve.
+
+\subsection{The nonlinear Schr\"odinger equation}
+The nonlinear Schr\"odinger equation describes how a complex-valued wave packet $h(x,t)$ evolves in time.
+It appears in nonlinear optics and in the mean-field description of Bose--Einstein condensates:
+\begin{equation}
+  i\,h_t + \tfrac{1}{2}\,h_{xx} + |h|^2 h = 0,
+  \qquad x \in [-5,5],\quad t \in \left[0,\tfrac{\pi}{2}\right],
+  \label{eq:nls}
+\end{equation}
+with periodic boundary conditions and a soliton-like initial condition,
+\begin{equation}
+  h(t,-5) = h(t,5), \qquad h_x(t,-5) = h_x(t,5), \qquad h(0,x) = 2\,\operatorname{sech}(x).
+\end{equation}
+
+\section{Method}
+
+\subsection{Physics-informed loss}
+A fully connected network $\hat u(x,t;\bm\theta)$ is trained to make the PDE residual vanish at randomly
+sampled collocation points, while matching the initial and boundary conditions. For a PDE
+$\mathcal{N}[u]=0$ the loss is
+\begin{equation}
+  \mathcal{L}(\bm\theta) = \frac{1}{N_f}\sum_{i=1}^{N_f}\bigl|\mathcal{N}[\hat u](x_i,t_i)\bigr|^2
+  + \frac{1}{N_b}\sum_{j=1}^{N_b}\bigl|\hat u(x_j,t_j) - u_b(x_j,t_j)\bigr|^2 ,
+\end{equation}
+with all derivatives computed by automatic differentiation. No labelled interior data are used.
+
+\subsection{Splitting the complex Schr\"odinger equation}
+DeepXDE works with real numbers, so we write $h = u + iv$ and split Eq.~\eqref{eq:nls} into two real residuals:
+\begin{align}
+  f_{\mathcal{R}} &= u_t + \tfrac{1}{2}\,v_{xx} + \left(u^2+v^2\right)v, \\
+  f_{\mathcal{I}} &= v_t - \tfrac{1}{2}\,u_{xx} - \left(u^2+v^2\right)u .
+\end{align}
+The network has two outputs, $(u,v)$, and four hidden layers of 100 neurons with $\tanh$ activation. It was
+trained on 10\,000 domain, 20 boundary and 200 initial points: 10\,000 Adam steps (learning rate
+$10^{-3}$), followed by L-BFGS until convergence.
+
+\subsection{Hard constraints for Allen--Cahn}
+Instead of adding the initial and boundary conditions to the loss, the network output $N(x,t)$ is passed
+through a transform that satisfies them exactly:
+\begin{equation}
+  \hat u(x,t) = x^2\cos(\pi x) + t\,\left(1-x^2\right) N(x,t).
+\end{equation}
+At $t=0$ this reduces to the initial condition, and at $x=\pm1$ it gives $\cos(\pm\pi) = -1$ for all $t$.
+The loss then contains only the PDE residual. The network has three hidden layers of 20 neurons, trained
+for 40\,000 Adam steps followed by L-BFGS, on 8000 domain points.
+
+\section{Results and Discussion}
+
+\subsection{Nonlinear Schr\"odinger equation}
+After training, the network was evaluated on a $256\times201$ grid in $(x,t)$. Figure~\ref{fig:nls} shows
+the real part, imaginary part and amplitude $|h|$. The pulse focuses into a sharp peak near
+$t\approx0.8$ and then spreads again with a phase shift, which matches the known reference solution
+(Raissi \emph{et al.}, 2019). The final training loss after L-BFGS was $4.4\times10^{-6}$.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\textwidth]{figures/schrodinger_prediction.png}
+  \caption{PINN prediction of the real part, imaginary part and amplitude of $h(x,t)$. The horizontal
+  axis is $t\in[0,\pi/2]$ and the vertical axis is $x\in[-5,5]$.}
+  \label{fig:nls}
+\end{figure}
+
+Accuracy is measured with the relative $L^2$ error against the reference solution,
+\begin{equation}
+  \mathrm{Error}(u) = \frac{\lVert u_{\text{test}} - u_{\text{pred}}\rVert_{L^2}}{\lVert u_{\text{test}}\rVert_{L^2}} .
+\end{equation}
+For this set-up the DeepXDE reference example reports $\mathrm{Error}(u) = 1.85\times10^{-3}$,
+$\mathrm{Error}(v) = 2.41\times10^{-3}$ and $\mathrm{Error}(h) = 1.43\times10^{-3}$, with a point-wise error of
+order $10^{-3}$ everywhere (Fig.~\ref{fig:nlserr}). Our run used the same architecture and training schedule.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{figures/schrodinger_error_reference.png}
+  \caption{Point-wise absolute error between a PINN prediction and the reference solution, as reported in
+  the DeepXDE Schr\"odinger example.}
+  \label{fig:nlserr}
+\end{figure}
+
+\subsection{Allen--Cahn equation}
+The initial cosine-shaped profile separates into the two stable phases $u\approx+1$ and $u\approx-1$,
+divided by thin interfaces that sharpen over time (Fig.~\ref{fig:ac}). Because of the output transform, the
+boundary values $u(\pm1,t)=-1$ hold exactly. The training and test losses fall together over the
+40\,000 Adam steps (Fig.~\ref{fig:acloss}), so the model does not overfit.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{minipage}{0.47\textwidth}\centering
+    \includegraphics[width=\textwidth]{figures/allen_cahn_solution.png}
+    \caption{Space--time profile of the Allen--Cahn solution $u(x,t)$, with $x_1=x$ and $x_2=t$.}
+    \label{fig:ac}
+  \end{minipage}\hfill
+  \begin{minipage}{0.49\textwidth}\centering
+    \includegraphics[width=\textwidth]{figures/allen_cahn_loss.png}
+    \caption{Training and test loss over 40\,000 Adam iterations.}
+    \label{fig:acloss}
+  \end{minipage}
+\end{figure}
+
+\section{Conclusion}
+Both examples show that PINNs, implemented with DeepXDE, can solve nonlinear PDEs using only the governing
+equation and its initial and boundary conditions. The Schr\"odinger example shows how a complex-valued PDE
+is split into a real system, and reaches relative errors of order $10^{-3}$. The Allen--Cahn example shows
+how constraints can be built into the network output so they hold exactly. Both techniques are useful well
+beyond these two equations.
+
+\section*{Code and References}
+\begin{itemize}
+  \item Code: \texttt{code/allen\_cahn.py} and \texttt{code/schrodinger.ipynb} in this repository, adapted
+        from the \href{https://github.com/lululxvi/deepxde}{DeepXDE} examples.
+  \item L.\ Lu, X.\ Meng, Z.\ Mao and G.\ E.\ Karniadakis, ``DeepXDE: A deep learning library for solving
+        differential equations,'' \emph{SIAM Review} \textbf{63}, 208 (2021).
+  \item M.\ Raissi, P.\ Perdikaris and G.\ E.\ Karniadakis, ``Physics-informed neural networks,''
+        \emph{J.\ Comput.\ Phys.} \textbf{378}, 686 (2019).
+  \item C.\ Wu, M.\ Zhu, Q.\ Tan, Y.\ Kartha and L.\ Lu, ``A comprehensive study of non-adaptive and
+        residual-based adaptive sampling for physics-informed neural networks,'' arXiv:2111.02801 (source of
+        the Allen--Cahn example).
+\end{itemize}
+\end{document}

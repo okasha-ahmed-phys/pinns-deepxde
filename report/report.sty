@@ -1,0 +1,52 @@
+% Shared style for project reports -- Okasha Ahmed
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{report}
+\RequirePackage[T1]{fontenc}
+\RequirePackage[utf8]{inputenc}
+\RequirePackage{lmodern}
+\RequirePackage[a4paper,margin=2.3cm]{geometry}
+\RequirePackage{amsmath,amssymb,bm}
+\RequirePackage{graphicx}
+\RequirePackage{booktabs}
+\RequirePackage{caption}
+\RequirePackage{xcolor}
+\RequirePackage{titlesec}
+\RequirePackage{enumitem}
+\RequirePackage{listings}
+\RequirePackage{microtype}
+\RequirePackage[colorlinks=true,linkcolor=accent,urlcolor=accent,citecolor=accent]{hyperref}
+
+\definecolor{accent}{RGB}{20,45,95}
+\definecolor{codebg}{RGB}{246,247,249}
+
+\titleformat{\section}{\large\bfseries\color{accent}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\captionsetup{font=small,labelfont=bf,margin=1.2em}
+\setlist{itemsep=0.2ex,topsep=0.5ex}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},frame=single,
+  rulecolor=\color{black!15},columns=fullflexible,keepspaces=true,
+  keywordstyle=\color{accent}\bfseries,commentstyle=\color{black!55}\itshape,
+  stringstyle=\color{red!50!black},language=Python,xleftmargin=0.5em,
+  framexleftmargin=0.5em,breaklines=true,showstringspaces=false}
+
+\newcommand{\ket}[1]{\lvert #1\rangle}
+\newcommand{\bra}[1]{\langle #1\rvert}
+\newcommand{\dd}{\mathrm{d}}
+
+% \maketitlepage{Title}{Subtitle}{Authors}{Supervisor line}{Date}
+\newcommand{\reporttitle}[5]{%
+  \begin{center}
+    {\LARGE\bfseries\color{accent} #1\par}
+    \ifx&#2&\else\vspace{0.5ex}{\large #2\par}\fi
+    \vspace{1.6ex}
+    {\normalsize #3\par}
+    \vspace{0.4ex}
+    {\small\itshape #4\par}
+    \vspace{0.4ex}
+    {\small #5\par}
+  \end{center}
+  \vspace{1ex}\noindent{\color{accent}\rule{\textwidth}{0.6pt}}\vspace{0.5ex}}
+\endinput

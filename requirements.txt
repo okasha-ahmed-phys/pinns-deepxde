@@ -1,0 +1,7 @@
+deepxde
+tensorflow
+tf-keras
+tensorflow-probability
+numpy
+scipy
+matplotlib

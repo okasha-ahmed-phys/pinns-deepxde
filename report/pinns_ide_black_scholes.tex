@@ -1,0 +1,175 @@
+\documentclass[11pt]{article}
+\usepackage{report}
+
+\begin{document}
+\reporttitle{Physics-Informed Neural Networks for an Integro-Differential Equation and the Black--Scholes Equation}
+{}
+{Talha Sajjad \quad Nimra Akhtar Randhawa \quad Okasha Ahmed}
+{Supervisor: Dr.\ Asif Farooq, School of Natural Sciences, NUST}
+{2026}
+
+\begin{abstract}
+\noindent We apply physics-informed neural networks (PINNs), built with the DeepXDE library, to two problems of
+different kinds. The first is the Black--Scholes equation for the price of a European call option. The
+network learns only the governing PDE and its initial and boundary conditions, never a single true price,
+and reproduces the analytical Black--Scholes formula with a relative $L^2$ error of about $0.1\%$. The second
+is a Volterra integro-differential equation (IDE) with the known solution $y(x)=\sin(2\pi x)$. After 10\,000
+training steps the network matches this solution with a relative $L^2$ error of $1.5\times10^{-4}$.
+\end{abstract}
+
+\section{The Black--Scholes Equation}
+
+\subsection{Theory}
+A European call option gives its holder the right to buy a stock at a fixed strike price $K$ on a fixed
+future date $T$. Its fair value $V$ depends on the stock price $S$ and the time to maturity $\tau = T-t$, and
+obeys the Black--Scholes equation
+\begin{equation}
+  \frac{\partial V}{\partial \tau} = \frac{1}{2}\sigma^2 S^2 \frac{\partial^2 V}{\partial S^2}
+  + rS\,\frac{\partial V}{\partial S} - rV,
+  \qquad S\in[0,S_{\max}],\quad \tau\in[0,T],
+  \label{eq:bs}
+\end{equation}
+where $\sigma$ is the volatility and $r$ the risk-free interest rate. At maturity the option is worth its
+payoff, and at the edges of the price range its value is known:
+\begin{align}
+  V(S,0) &= \max(S-K,\,0), \\
+  V(0,\tau) &= 0, \qquad V(S_{\max},\tau) = S_{\max} - K e^{-r\tau}.
+\end{align}
+For this problem Eq.~\eqref{eq:bs} has a closed-form solution,
+\begin{equation}
+  V(S,\tau) = S\,\Phi(d_1) - K e^{-r\tau}\,\Phi(d_2), \qquad
+  d_{1,2} = \frac{\ln(S/K) + \left(r \pm \tfrac{1}{2}\sigma^2\right)\tau}{\sigma\sqrt{\tau}},
+\end{equation}
+where $\Phi$ is the standard normal cumulative distribution function. We use it only to test the network.
+
+\begin{table}[h!]
+  \centering
+  \begin{tabular}{llc}
+    \toprule
+    Symbol & Meaning & Value \\
+    \midrule
+    $K$ & Strike price & 50 \\
+    $r$ & Risk-free interest rate & 5\% \\
+    $\sigma$ & Volatility & 20\% \\
+    $T$ & Time to maturity & 1 year \\
+    $S_{\max}$ & Largest stock price considered & 150 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Parameters of the option-pricing problem.}
+\end{table}
+
+\subsection{Method}
+The network takes $(S,\tau)$ as input and returns $V$. It has four hidden layers of 28 neurons with $\tanh$
+activation. Training points were drawn from a Sobol sequence: 2047 in the interior, 63 on the boundary
+and 127 at $\tau=0$. The loss penalises the residual of Eq.~\eqref{eq:bs} and any mismatch with the
+initial and boundary conditions. Training used 20\,000 Adam steps with learning rate $10^{-3}$, followed by
+L-BFGS until it could no longer improve the loss.
+
+\subsection{Results}
+The prediction was compared with the analytical formula on a $256\times201$ grid in $(S,\tau)$.
+
+\begin{table}[h!]
+  \centering
+  \begin{tabular}{lc}
+    \toprule
+    Measure & Value \\
+    \midrule
+    Mean absolute PDE residual & 0.0587 \\
+    Relative $L^2$ error in $V$ & $\approx 0.10\%$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Accuracy of the trained Black--Scholes PINN.}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/black_scholes.png}
+  \caption{Left: exact option price $V(S,\tau)$ from the Black--Scholes formula. Middle: PINN prediction.
+  Right: absolute error.}
+  \label{fig:bs}
+\end{figure}
+
+The exact and predicted price surfaces in Fig.~\ref{fig:bs} are almost identical. The remaining error is
+concentrated near $S\approx K=50$ at small $\tau$. There the payoff $\max(S-K,0)$ has a kink, and a smooth
+network finds that corner the hardest part to learn.
+
+\section{The Integro-Differential Equation}
+
+\subsection{Theory}
+We look for a function $y(x)$ on $x\in[0,1]$ that satisfies
+\begin{equation}
+  \int_0^x y(t)\,\dd t + \frac{\dd y}{\dd x} = 2\pi\cos(2\pi x) + \frac{\sin^2(\pi x)}{\pi},
+  \qquad y(0) = 0 .
+  \label{eq:ide}
+\end{equation}
+The integral is of Volterra type: it accumulates $y$ from $0$ up to the current point $x$. The equation is
+built so that its exact solution is $y(x) = \sin(2\pi x)$. To check this, note that
+\begin{equation}
+  \int_0^x \sin(2\pi t)\,\dd t = \frac{1-\cos(2\pi x)}{2\pi} = \frac{\sin^2(\pi x)}{\pi},
+  \qquad \frac{\dd}{\dd x}\sin(2\pi x) = 2\pi\cos(2\pi x),
+\end{equation}
+and their sum is exactly the right-hand side of Eq.~\eqref{eq:ide}. The initial condition also holds,
+since $\sin 0 = 0$.
+
+\subsection{Method}
+DeepXDE evaluates the integral with Gauss--Legendre quadrature of degree 16 on each collocation point, and
+the derivative by automatic differentiation. The network has three hidden layers of 20 neurons with $\tanh$
+activation, and was trained with Adam (learning rate $10^{-3}$) for 10\,000 steps on 16 domain points.
+
+\subsection{Results}
+The loss measures how strongly the current network violates Eq.~\eqref{eq:ide} and the initial condition.
+It fell from 21.3 at the start to $7.7\times10^{-6}$ after 10\,000 steps (Table~\ref{tab:ide}).
+
+\begin{table}[h!]
+  \centering
+  \begin{tabular}{rc}
+    \toprule
+    Training step & Loss \\
+    \midrule
+    0 & $2.13\times10^{1}$ \\
+    1\,000 & $1.17\times10^{-3}$ \\
+    3\,000 & $3.33\times10^{-4}$ \\
+    5\,000 & $4.86\times10^{-5}$ \\
+    7\,000 & $2.08\times10^{-4}$ \\
+    9\,000 & $1.40\times10^{-5}$ \\
+    10\,000 & $7.66\times10^{-6}$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Training loss of the IDE network.}
+  \label{tab:ide}
+\end{table}
+
+Compared with the exact solution at 100 evenly spaced points, the network has a relative $L^2$ error of
+$1.5\times10^{-4}$ (about $0.015\%$). In Fig.~\ref{fig:ide} the predictions lie on the exact curve over the
+whole interval.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\textwidth]{figures/ide.png}
+  \caption{Exact solution $y(x)=\sin(2\pi x)$ (line) and PINN prediction (dots). The two overlap so closely
+  that the line is hidden behind the dots.}
+  \label{fig:ide}
+\end{figure}
+
+\section{Conclusion}
+Without ever seeing the correct answer, PINNs trained only on the governing equations solved two quite
+different problems. The Black--Scholes network reproduced the analytical option price with a relative error
+of about $0.1\%$, with the largest errors at the payoff kink. The IDE network matched the exact solution to
+$0.015\%$, showing that the method handles integral operators as well as derivatives. The same approach
+could be used for integro-differential equations whose solution is not known in advance.
+
+\section*{Code and References}
+\begin{enumerate}[label={[\arabic*]}]
+  \item Code: \texttt{code/black\_scholes\_call.py} and \texttt{code/ide.py} in this repository, from the
+        \href{https://github.com/lululxvi/deepxde/tree/master/examples/pinn_forward}{DeepXDE examples}.
+  \item R.\ Tanios, ``Physics Informed Neural Networks in Computational Finance: High Dimensional Forward \&
+        Inverse Option Pricing,'' Master's thesis, ETH Z\"urich (2021),
+        \href{https://doi.org/10.3929/ethz-b-000491555}{doi:10.3929/ethz-b-000491555}.
+  \item I.\ M.\ Sobol', ``On the distribution of points in a cube and the approximate evaluation of
+        integrals,'' \emph{USSR Comput.\ Math.\ Math.\ Phys.} \textbf{7}(4), 86--112 (1967).
+  \item L.\ Lu, X.\ Meng, Z.\ Mao and G.\ E.\ Karniadakis, ``DeepXDE: A deep learning library for solving
+        differential equations,'' \emph{SIAM Review} \textbf{63}, 208 (2021).
+  \item DeepXDE Black--Scholes demo:
+        \url{https://deepxde.readthedocs.io/en/latest/demos/pinn_forward/black_scholes.html}
+\end{enumerate}
+\end{document}
